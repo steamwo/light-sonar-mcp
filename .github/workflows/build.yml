@@ -55,7 +55,7 @@ jobs:
           build darwin arm64
           build windows amd64 .exe
 
-          sha256sum dist/light-sonar-mcp_* > dist/SHA256SUMS
+          (cd dist && sha256sum light-sonar-mcp_* > SHA256SUMS)
           ls -lh dist
 
       - name: Upload binaries
