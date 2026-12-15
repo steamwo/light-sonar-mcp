@@ -148,6 +148,116 @@ func (s *Service) Finding(ctx context.Context, workspace, key string) (model.Fin
 	return *hotspot, nil
 }
 
+func (s *Service) UpdateFindingStatus(ctx context.Context, workspace, key string, action model.FindingAction, comment string) (model.FindingStatusUpdate, error) {
+	if strings.TrimSpace(key) == "" {
+		return model.FindingStatusUpdate{}, apperr.New(apperr.CodeInvalidArgument, "finding key is required")
+	}
+	if strings.TrimSpace(string(action)) == "" {
+		return model.FindingStatusUpdate{}, apperr.New(apperr.CodeInvalidArgument, "action is required")
+	}
+
+	git, err := gitctx.Discover(workspace)
+	if err != nil {
+		return model.FindingStatusUpdate{}, err
+	}
+	cfg, err := config.Discover(git.Root)
+	if err != nil {
+		return model.FindingStatusUpdate{}, err
+	}
+	client := sonar.NewClient(cfg.HostURL, cfg.Token)
+	version, err := client.ServerVersion(ctx)
+	if err != nil {
+		return model.FindingStatusUpdate{}, mapSonarError(err, false)
+	}
+	if err := checkVersion(version); err != nil {
+		return model.FindingStatusUpdate{}, err
+	}
+
+	issue, err := client.GetIssue(ctx, cfg.ProjectKey, key)
+	if err != nil {
+		return model.FindingStatusUpdate{}, mapSonarError(err, false)
+	}
+	if issue != nil {
+		transition := ""
+		switch action {
+		case model.ActionFalsePositive:
+			transition = "falsepositive"
+		case model.ActionAccept:
+			transition = "accept"
+		case model.ActionReopen:
+			transition = "reopen"
+		default:
+			return model.FindingStatusUpdate{}, apperr.New(apperr.CodeInvalidArgument, "normal issues only support actions: false_positive, accept, reopen")
+		}
+		if strings.TrimSpace(comment) != "" {
+			return model.FindingStatusUpdate{}, apperr.New(apperr.CodeInvalidArgument, "comment is only supported for Security Hotspot status changes")
+		}
+		if err := client.TransitionIssue(ctx, key, transition); err != nil {
+			return model.FindingStatusUpdate{}, mapSonarError(err, false)
+		}
+		updated, err := client.GetIssue(ctx, cfg.ProjectKey, key)
+		if err != nil {
+			return model.FindingStatusUpdate{}, mapSonarError(err, false)
+		}
+		result := model.FindingStatusUpdate{Key: key, Kind: firstIssueKind(issue.Finding), Action: action}
+		if updated != nil {
+			result.Kind = firstIssueKind(updated.Finding)
+			result.Status = updated.Finding.Status
+			result.Resolution = updated.Finding.Resolution
+		}
+		return result, nil
+	}
+
+	hotspot, err := client.GetHotspot(ctx, cfg.ProjectKey, key)
+	if err != nil {
+		return model.FindingStatusUpdate{}, mapSonarError(err, true)
+	}
+	if hotspot == nil {
+		return model.FindingStatusUpdate{}, apperr.New(apperr.CodeFindingNotFound, "finding was not found in the current SonarQube project")
+	}
+
+	status, resolution := "", ""
+	switch action {
+	case model.ActionSafe:
+		status, resolution = "REVIEWED", "SAFE"
+	case model.ActionFixed:
+		status, resolution = "REVIEWED", "FIXED"
+	case model.ActionAcknowledged:
+		status, resolution = "REVIEWED", "ACKNOWLEDGED"
+	case model.ActionReopen:
+		status = "TO_REVIEW"
+	default:
+		return model.FindingStatusUpdate{}, apperr.New(apperr.CodeInvalidArgument, "Security Hotspots only support actions: safe, fixed, acknowledged, reopen")
+	}
+	if err := client.ChangeHotspotStatus(ctx, key, status, resolution, comment); err != nil {
+		return model.FindingStatusUpdate{}, mapSonarError(err, false)
+	}
+	updated, err := client.GetHotspot(ctx, cfg.ProjectKey, key)
+	if err != nil {
+		return model.FindingStatusUpdate{}, mapSonarError(err, true)
+	}
+	result := model.FindingStatusUpdate{Key: key, Kind: model.KindHotspot, Action: action, Status: status, Resolution: resolution}
+	if updated != nil {
+		result.Status = updated.Finding.Status
+		result.Resolution = updated.Finding.Resolution
+	}
+	return result, nil
+}
+
+func firstIssueKind(f model.Finding) model.FindingKind {
+	for _, kind := range f.Kinds {
+		if kind == model.KindVulnerability {
+			return kind
+		}
+	}
+	for _, kind := range f.Kinds {
+		if kind == model.KindBug {
+			return kind
+		}
+	}
+	return ""
+}
+
 func (s *Service) resolve(ctx context.Context, workspace string, scope model.Scope) (resolved, error) {
 	if !validScope(scope) {
 		return resolved{}, apperr.New(apperr.CodeInvalidArgument, "scope must be one of: auto, current, latest")
