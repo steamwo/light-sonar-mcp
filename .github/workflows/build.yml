@@ -61,7 +61,7 @@ jobs:
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: light-sonar-mcp-v0.1.0
+          name: light-sonar-mcp-v0.2.0
           path: dist/
           if-no-files-found: error
           retention-days: 14
