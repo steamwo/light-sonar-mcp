@@ -280,6 +280,30 @@ func (c *Client) GetHotspot(ctx context.Context, projectKey, key string) (*model
 	}, nil
 }
 
+func (c *Client) TransitionIssue(ctx context.Context, key, transition string) error {
+	form := url.Values{
+		"issue":      {key},
+		"transition": {transition},
+	}
+	_, err := c.postForm(ctx, "/api/issues/do_transition", form)
+	return err
+}
+
+func (c *Client) ChangeHotspotStatus(ctx context.Context, key, status, resolution, comment string) error {
+	form := url.Values{
+		"hotspot": {key},
+		"status":  {status},
+	}
+	if resolution != "" {
+		form.Set("resolution", resolution)
+	}
+	if strings.TrimSpace(comment) != "" {
+		form.Set("comment", strings.TrimSpace(comment))
+	}
+	_, err := c.postForm(ctx, "/api/hotspots/change_status", form)
+	return err
+}
+
 func SortFindings(findings []model.Finding) {
 	sort.SliceStable(findings, func(i, j int) bool {
 		ri, rj := riskRank(findings[i].Risk), riskRank(findings[j].Risk)
@@ -329,6 +353,30 @@ func (c *Client) get(ctx context.Context, path string, q url.Values) ([]byte, er
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "light-sonar-mcp/1")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, &APIError{StatusCode: resp.StatusCode, Path: path, Body: sanitizeBody(body)}
+	}
+	return body, nil
+}
+
+func (c *Client) postForm(ctx context.Context, path string, form url.Values) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "light-sonar-mcp/1")
 	resp, err := c.http.Do(req)
 	if err != nil {
