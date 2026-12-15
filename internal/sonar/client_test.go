@@ -85,3 +85,55 @@ func TestGetHotspotRejectsOtherProject(t *testing.T) {
 		t.Fatalf("cross-project hotspot must be rejected")
 	}
 }
+
+
+func TestTransitionIssueUsesSonar107DoTransition(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/issues/do_transition" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer token" {
+			t.Fatalf("missing auth header")
+		}
+		if got := r.Header.Get("Content-Type"); got != "application/x-www-form-urlencoded" {
+			t.Fatalf("unexpected content type: %s", got)
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		if r.Form.Get("issue") != "issue-1" || r.Form.Get("transition") != "falsepositive" {
+			t.Fatalf("unexpected form: %#v", r.Form)
+		}
+		_, _ = w.Write([]byte(`{"issue":{"key":"issue-1"}}`))
+	}))
+	defer ts.Close()
+
+	c := NewClient(ts.URL, "token")
+	if err := c.TransitionIssue(context.Background(), "issue-1", "falsepositive"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChangeHotspotStatusUsesSonar107Endpoint(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/hotspots/change_status" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		if r.Form.Get("hotspot") != "hs-1" || r.Form.Get("status") != "REVIEWED" || r.Form.Get("resolution") != "SAFE" {
+			t.Fatalf("unexpected form: %#v", r.Form)
+		}
+		if r.Form.Get("comment") != "reviewed against local source" {
+			t.Fatalf("unexpected comment: %#v", r.Form)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+
+	c := NewClient(ts.URL, "token")
+	if err := c.ChangeHotspotStatus(context.Background(), "hs-1", "REVIEWED", "SAFE", "reviewed against local source"); err != nil {
+		t.Fatal(err)
+	}
+}
