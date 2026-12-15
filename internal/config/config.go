@@ -20,12 +20,6 @@ type Config struct {
 	ProjectKeySource string
 }
 
-type values struct {
-	host       string
-	token      string
-	projectKey string
-}
-
 func Discover(repoRoot string) (Config, error) {
 	props, err := parseProperties(filepath.Join(repoRoot, "sonar-project.properties"))
 	if err != nil {
@@ -36,24 +30,12 @@ func Discover(repoRoot string) (Config, error) {
 		return Config{}, err
 	}
 
-	base := values{
-		host:       props["sonar.host.url"],
-		token:      firstNonEmpty(props["sonar.token"], props["sonar.login"]),
-		projectKey: props["sonar.projectKey"],
-	}
 	cfg := Config{}
-	if base.host != "" {
-		cfg.HostURL, cfg.HostSource = base.host, "sonar-project.properties"
-	}
-	if base.token != "" {
-		cfg.Token, cfg.TokenSource = base.token, "sonar-project.properties"
-	}
-	if base.projectKey != "" {
-		cfg.ProjectKey, cfg.ProjectKeySource = base.projectKey, "sonar-project.properties"
-	}
-
-	applyEnvFile(&cfg, envFile)
+	// Process environment is the global/default configuration. Repository-local
+	// configuration intentionally overrides it.
 	applyProcessEnv(&cfg)
+	applyProperties(&cfg, props)
+	applyEnvFile(&cfg, envFile)
 
 	cfg.HostURL = strings.TrimRight(strings.TrimSpace(cfg.HostURL), "/")
 	cfg.Token = strings.TrimSpace(cfg.Token)
@@ -82,6 +64,18 @@ func Discover(repoRoot string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+func applyProperties(cfg *Config, props map[string]string) {
+	if v := props["sonar.host.url"]; v != "" {
+		cfg.HostURL, cfg.HostSource = v, "sonar-project.properties"
+	}
+	if v := firstNonEmpty(props["sonar.token"], props["sonar.login"]); v != "" {
+		cfg.Token, cfg.TokenSource = v, "sonar-project.properties"
+	}
+	if v := props["sonar.projectKey"]; v != "" {
+		cfg.ProjectKey, cfg.ProjectKeySource = v, "sonar-project.properties"
+	}
 }
 
 func applyEnvFile(cfg *Config, m map[string]string) {

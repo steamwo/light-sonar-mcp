@@ -20,9 +20,11 @@ The MCP can be configured globally and reused by many repositories.
 
 Connection and project settings are resolved in this order (highest priority first):
 
-1. Process environment
-2. `<git-root>/.light-sonar-mcp.env`
-3. `<git-root>/sonar-project.properties`
+1. `<git-root>/.light-sonar-mcp.env`
+2. `<git-root>/sonar-project.properties`
+3. Process environment (global defaults)
+
+This makes the global MCP configuration a default only: any repository can override its SonarQube URL, token, or project key without changing the global MCP definition.
 
 Supported values:
 
@@ -32,7 +34,7 @@ Supported values:
 | Sonar URL | `SONAR_HOST_URL` or `SONAR_URL` | `sonar.host.url` |
 | Token | `SONAR_TOKEN` | `sonar.token`, then legacy `sonar.login` |
 
-Recommended global configuration:
+Recommended global defaults:
 
 ```bash
 export SONAR_HOST_URL=https://sonar.example.com

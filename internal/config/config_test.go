@@ -34,18 +34,18 @@ IGNORED_SECRET=must-not-load
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ProjectKey != "env-project" || cfg.ProjectKeySource != "SONAR_PROJECT_KEY" {
+	if cfg.ProjectKey != "file-project" || cfg.ProjectKeySource != ".light-sonar-mcp.env" {
 		t.Fatalf("project precedence mismatch: %+v", cfg)
 	}
-	if cfg.HostURL != "http://env:9000" || cfg.HostSource != "SONAR_HOST_URL" {
+	if cfg.HostURL != "http://file:9000" || cfg.HostSource != ".light-sonar-mcp.env" {
 		t.Fatalf("host precedence mismatch: %+v", cfg)
 	}
-	if cfg.Token != "env-token" || cfg.TokenSource != "SONAR_TOKEN" {
+	if cfg.Token != "file-token" || cfg.TokenSource != ".light-sonar-mcp.env" {
 		t.Fatalf("token precedence mismatch: %+v", cfg)
 	}
 }
 
-func TestDiscoverFallsBackToProperties(t *testing.T) {
+func TestDiscoverPropertiesOverrideGlobalEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	props := `sonar.projectKey=epm-web
 sonar.host.url=http://sonar.local:9000
@@ -55,9 +55,10 @@ sonar.sourceEncoding=UTF-8
 	if err := os.WriteFile(filepath.Join(dir, "sonar-project.properties"), []byte(props), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"SONAR_PROJECT_KEY", "SONAR_HOST_URL", "SONAR_URL", "SONAR_TOKEN"} {
-		t.Setenv(key, "")
-	}
+	t.Setenv("SONAR_PROJECT_KEY", "global-project")
+	t.Setenv("SONAR_HOST_URL", "http://global:9000")
+	t.Setenv("SONAR_URL", "http://global-alias:9000")
+	t.Setenv("SONAR_TOKEN", "global-token")
 	cfg, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
