@@ -38,8 +38,8 @@ func TestModernDiscoverAndToolsList(t *testing.T) {
 		t.Fatalf("modern tools/list missing resultType: %#v", lr)
 	}
 	tools := lr["tools"].([]any)
-	if len(tools) != 3 {
-		t.Fatalf("expected 3 tools, got %d", len(tools))
+	if len(tools) != 4 {
+		t.Fatalf("expected 4 tools, got %d", len(tools))
 	}
 }
 
