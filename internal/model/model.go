@@ -161,6 +161,25 @@ type FindingDetail struct {
 	Flows    []Flow   `json:"flows,omitempty"`
 }
 
+type FindingAction string
+
+const (
+	ActionFalsePositive FindingAction = "false_positive"
+	ActionAccept        FindingAction = "accept"
+	ActionSafe          FindingAction = "safe"
+	ActionFixed         FindingAction = "fixed"
+	ActionAcknowledged  FindingAction = "acknowledged"
+	ActionReopen        FindingAction = "reopen"
+)
+
+type FindingStatusUpdate struct {
+	Key        string        `json:"key"`
+	Kind       FindingKind   `json:"kind"`
+	Action     FindingAction `json:"action"`
+	Status     string        `json:"status,omitempty"`
+	Resolution string        `json:"resolution,omitempty"`
+}
+
 type Branch struct {
 	Name         string
 	IsMain       bool
