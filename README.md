@@ -268,6 +268,8 @@ GET /api/hotspots/show
 
 ## 构建
 
+仓库 CI 会运行测试，并构建 Linux、macOS、Windows 常用架构的测试二进制。
+
 要求：
 
 - Go 1.23+
