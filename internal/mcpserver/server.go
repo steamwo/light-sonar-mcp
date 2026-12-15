@@ -15,7 +15,7 @@ import (
 	"github.com/steamwo/light-sonar-mcp/internal/service"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 var supportedProtocolVersions = []string{
 	"2026-07-28",
@@ -66,6 +66,13 @@ type FindingsInput struct {
 type FindingInput struct {
 	Workspace string `json:"workspace"`
 	Key       string `json:"key"`
+}
+
+type UpdateFindingStatusInput struct {
+	Workspace string              `json:"workspace"`
+	Key       string              `json:"key"`
+	Action    model.FindingAction `json:"action"`
+	Comment   string              `json:"comment"`
 }
 
 type callParams struct {
@@ -145,7 +152,7 @@ func (s *Server) handle(ctx context.Context, req request) (response, bool) {
 			"resultType":        "complete",
 			"supportedVersions": supportedProtocolVersions,
 			"capabilities":      map[string]any{"tools": map[string]any{}},
-			"instructions":      "Read-only SonarQube tools scoped to the current Git project. Use sonar_findings then sonar_finding and inspect local source before proposing changes.",
+			"instructions":      "SonarQube tools scoped to the current Git project. Query with sonar_findings/sonar_finding, inspect local source, then use sonar_update_finding_status only for an explicitly justified status decision.",
 			"ttlMs":             300000,
 			"cacheScope":        "public",
 			"_meta": map[string]any{
@@ -162,7 +169,7 @@ func (s *Server) handle(ctx context.Context, req request) (response, bool) {
 			"protocolVersion": protocol,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "light-sonar-mcp", "version": Version},
-			"instructions":    "Read-only SonarQube tools scoped to the current Git project.",
+			"instructions":    "SonarQube tools scoped to the current Git project. Status writes are limited to sonar_update_finding_status.",
 		}
 		return base, true
 	case "notifications/initialized", "notifications/cancelled":
@@ -246,6 +253,13 @@ func (s *Server) callTool(ctx context.Context, base response, raw json.RawMessag
 			return base
 		}
 		out, err = s.svc.Finding(ctx, in.Workspace, in.Key)
+	case "sonar_update_finding_status":
+		var in UpdateFindingStatusInput
+		if decodeArgs(p.Arguments, &in) != nil || strings.TrimSpace(in.Key) == "" || strings.TrimSpace(string(in.Action)) == "" {
+			base.Error = &rpcError{Code: -32602, Message: "Invalid params", Data: map[string]any{"required": []string{"key", "action"}}}
+			return base
+		}
+		out, err = s.svc.UpdateFindingStatus(ctx, in.Workspace, in.Key, in.Action, in.Comment)
 	default:
 		base.Error = &rpcError{Code: -32602, Message: "Unknown tool", Data: map[string]any{"name": p.Name}}
 		return base
@@ -335,6 +349,7 @@ func hasID(id json.RawMessage) bool {
 
 func toolDefinitions() []any {
 	readOnly := map[string]any{"readOnlyHint": true, "idempotentHint": true}
+	statusWrite := map[string]any{"readOnlyHint": false, "idempotentHint": false, "destructiveHint": true}
 	workspace := map[string]any{
 		"type":        "string",
 		"description": "Absolute path to the current repository workspace. Pass it for a globally configured MCP; when omitted the server uses its process working directory.",
@@ -382,6 +397,21 @@ func toolDefinitions() []any {
 					"key":       map[string]any{"type": "string", "minLength": 1, "description": "Issue or Security Hotspot key returned by sonar_findings."},
 				},
 				"required": []string{"key"},
+			},
+		},
+		map[string]any{
+			"name":        "sonar_update_finding_status",
+			"description": "Change the SonarQube status of one finding after it has been reviewed against local source. Normal issues support false_positive, accept, reopen. Security Hotspots support safe, fixed, acknowledged, reopen. This tool writes to SonarQube and never marks a normal issue as resolved/fixed.",
+			"annotations": statusWrite,
+			"inputSchema": map[string]any{
+				"type": "object", "additionalProperties": false,
+				"properties": map[string]any{
+					"workspace": workspace,
+					"key":       map[string]any{"type": "string", "minLength": 1, "description": "Issue or Security Hotspot key returned by sonar_findings."},
+					"action":    map[string]any{"type": "string", "enum": []string{"false_positive", "accept", "safe", "fixed", "acknowledged", "reopen"}},
+					"comment":   map[string]any{"type": "string", "description": "Optional review comment. Supported only for Security Hotspot status changes."},
+				},
+				"required": []string{"key", "action"},
 			},
 		},
 	}
