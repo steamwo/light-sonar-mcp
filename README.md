@@ -66,7 +66,15 @@ sonar.token=***
 - Vulnerability
 - Security Hotspot
 
-默认查询高危问题，并优先当前 Git branch；当前分支没有扫描结果时自动使用最近扫描 branch。
+默认规则：
+
+```text
+BUG           -> HIGH / BLOCKER
+VULNERABILITY -> 全部
+HOTSPOT       -> 全部
+```
+
+如果对话里有更明确的要求，以用户要求为准，例如“所有 Bug + 高危漏洞”会按类型分别查询。
 
 ### sonar_finding
 
