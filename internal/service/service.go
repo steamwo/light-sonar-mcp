@@ -36,8 +36,8 @@ func (s *Service) Context(ctx context.Context, workspace string, scope model.Sco
 	return r.Ctx, nil
 }
 
-func (s *Service) Findings(ctx context.Context, workspace string, scope model.Scope, kinds []model.FindingKind, risk model.RiskFilter, limit int) (model.FindingsResult, error) {
-	if err := validateFindingsInput(scope, kinds, risk, limit); err != nil {
+func (s *Service) Findings(ctx context.Context, workspace string, scope model.Scope, kinds []model.FindingKind, risk model.RiskFilter, riskByKind map[model.FindingKind]model.RiskFilter, limit int) (model.FindingsResult, error) {
+	if err := validateFindingsInput(scope, kinds, risk, riskByKind, limit); err != nil {
 		return model.FindingsResult{}, err
 	}
 	r, err := s.resolve(ctx, workspace, scope)
@@ -47,37 +47,51 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 
 	all := make([]model.Finding, 0, limit*2)
 	matched := 0
-	issueKinds := make([]model.FindingKind, 0, 2)
-	for _, k := range kinds {
-		if k == model.KindBug || k == model.KindVulnerability {
-			issueKinds = append(issueKinds, k)
+	seen := map[string]bool{}
+
+	for _, kind := range []model.FindingKind{model.KindBug, model.KindVulnerability} {
+		if !containsKind(kinds, kind) {
+			continue
 		}
-	}
-	if len(issueKinds) > 0 {
+		kindRisk := effectiveRisk(kind, risk, riskByKind)
 		res, err := r.Client.SearchIssues(ctx, sonar.IssueSearchOptions{
 			ProjectKey: r.Config.ProjectKey,
 			Branch:     r.Ctx.Scope.SonarBranch,
 			BranchMain: r.Ctx.Scope.SonarBranchIsMain,
-			Kinds:      issueKinds, Risk: risk, Limit: limit,
+			Kinds:      []model.FindingKind{kind}, Risk: kindRisk, Limit: limit,
 		})
 		if err != nil {
 			return model.FindingsResult{}, mapSonarError(err, false)
 		}
 		matched += res.Matched
-		all = append(all, res.Findings...)
+		for _, finding := range res.Findings {
+			if seen[finding.Key] {
+				continue
+			}
+			seen[finding.Key] = true
+			all = append(all, finding)
+		}
 	}
+
 	if containsKind(kinds, model.KindHotspot) {
+		kindRisk := effectiveRisk(model.KindHotspot, risk, riskByKind)
 		res, err := r.Client.SearchHotspots(ctx, sonar.HotspotSearchOptions{
 			ProjectKey: r.Config.ProjectKey,
 			Branch:     r.Ctx.Scope.SonarBranch,
 			BranchMain: r.Ctx.Scope.SonarBranchIsMain,
-			Risk:       risk, Limit: limit,
+			Risk:       kindRisk, Limit: limit,
 		})
 		if err != nil {
 			return model.FindingsResult{}, mapSonarError(err, false)
 		}
 		matched += res.Matched
-		all = append(all, res.Findings...)
+		for _, finding := range res.Findings {
+			if seen[finding.Key] {
+				continue
+			}
+			seen[finding.Key] = true
+			all = append(all, finding)
+		}
 	}
 
 	sonar.SortFindings(all)
@@ -364,7 +378,7 @@ func resolveScope(requested model.Scope, git gitctx.Context, branches []model.Br
 	}
 }
 
-func validateFindingsInput(scope model.Scope, kinds []model.FindingKind, risk model.RiskFilter, limit int) error {
+func validateFindingsInput(scope model.Scope, kinds []model.FindingKind, risk model.RiskFilter, riskByKind map[model.FindingKind]model.RiskFilter, limit int) error {
 	if !validScope(scope) {
 		return apperr.New(apperr.CodeInvalidArgument, "scope must be one of: auto, current, latest")
 	}
@@ -376,13 +390,34 @@ func validateFindingsInput(scope model.Scope, kinds []model.FindingKind, risk mo
 			return apperr.New(apperr.CodeInvalidArgument, "kinds may only contain BUG, VULNERABILITY, HOTSPOT")
 		}
 	}
-	if risk != model.RiskFilterHigh && risk != model.RiskFilterAll {
-		return apperr.New(apperr.CodeInvalidArgument, "risk must be high or all")
+	if risk != model.RiskFilterDefault && risk != model.RiskFilterHigh && risk != model.RiskFilterAll {
+		return apperr.New(apperr.CodeInvalidArgument, "risk must be default, high, or all")
+	}
+	for kind, kindRisk := range riskByKind {
+		if kind != model.KindBug && kind != model.KindVulnerability && kind != model.KindHotspot {
+			return apperr.New(apperr.CodeInvalidArgument, "riskByKind may only contain BUG, VULNERABILITY, HOTSPOT")
+		}
+		if kindRisk != model.RiskFilterHigh && kindRisk != model.RiskFilterAll {
+			return apperr.New(apperr.CodeInvalidArgument, "riskByKind values must be high or all")
+		}
 	}
 	if limit < 1 || limit > 500 {
 		return apperr.New(apperr.CodeInvalidArgument, "limit must be between 1 and 500")
 	}
 	return nil
+}
+
+func effectiveRisk(kind model.FindingKind, risk model.RiskFilter, riskByKind map[model.FindingKind]model.RiskFilter) model.RiskFilter {
+	if kindRisk, ok := riskByKind[kind]; ok {
+		return kindRisk
+	}
+	if risk == model.RiskFilterHigh || risk == model.RiskFilterAll {
+		return risk
+	}
+	if kind == model.KindBug {
+		return model.RiskFilterHigh
+	}
+	return model.RiskFilterAll
 }
 
 func validScope(scope model.Scope) bool {
