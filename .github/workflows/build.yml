@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - feat/mvp-v1
+      - main
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test-and-build:
@@ -61,7 +62,23 @@ jobs:
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: light-sonar-mcp-v0.2.0
+          name: light-sonar-mcp-v0.0.1
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish v0.0.1
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.0.1 >/dev/null 2>&1; then
+            echo "v0.0.1 already exists; skipping release creation"
+            exit 0
+          fi
+          gh release create v0.0.1 dist/* \
+            --target "${GITHUB_SHA}" \
+            --title "v0.0.1" \
+            --notes "light-sonar-mcp 首个版本：支持 SonarQube 10.7+，提供项目/分支识别、Finding 查询、单项详情和受控状态更新。"
