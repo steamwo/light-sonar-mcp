@@ -1,17 +1,13 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
 # Binaries for programs and plugins
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
+light-sonar-mcp
 
-# Test binary, built with `go test -c`
+# Test binary, build and coverage artifacts
 *.test
-
-# Code coverage profiles and other test artifacts
 *.out
 coverage.html
 coverage.txt
@@ -19,16 +15,14 @@ coverage.xml
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
+# Go workspace
 go.work
 go.work.sum
 
-# env file
+# Environment / local MCP project config
 .env
+.light-sonar-mcp.env
 
 # Editor/IDE
-# .idea/
-# .vscode/
+.idea/
+.vscode/
