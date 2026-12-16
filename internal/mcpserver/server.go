@@ -240,7 +240,7 @@ func (s *Server) callTool(ctx context.Context, base response, raw json.RawMessag
 		}
 		risk := model.RiskFilter(in.Risk)
 		if risk == "" {
-			risk = model.RiskFilterHigh
+			risk = model.RiskFilterDefault
 		}
 		if in.Limit == 0 {
 			in.Limit = 50
@@ -370,7 +370,7 @@ func toolDefinitions() []any {
 		},
 		map[string]any{
 			"name":        "sonar_findings",
-			"description": "List actionable findings for the current project. Normalizes reliability issues as BUG, security issues as VULNERABILITY, and SonarQube 10.7 Security Hotspots as HOTSPOT. Defaults to high-risk findings with automatic branch fallback.",
+			"description": "List actionable findings for the current project. By default: BUG=HIGH/BLOCKER, VULNERABILITY=all severities, HOTSPOT=all probabilities. Explicit risk=high/all overrides the default policy for all requested kinds.",
 			"annotations": readOnly,
 			"inputSchema": map[string]any{
 				"type": "object", "additionalProperties": false,
@@ -381,7 +381,7 @@ func toolDefinitions() []any {
 						"type": "array", "default": []string{"BUG", "VULNERABILITY", "HOTSPOT"},
 						"items": map[string]any{"type": "string", "enum": []string{"BUG", "VULNERABILITY", "HOTSPOT"}},
 					},
-					"risk":  map[string]any{"type": "string", "enum": []string{"high", "all"}, "default": "high"},
+					"risk":  map[string]any{"type": "string", "enum": []string{"high", "all"}, "description": "Optional override. Omit for per-kind defaults: BUG high only; VULNERABILITY and HOTSPOT all."},
 					"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
 				},
 			},
