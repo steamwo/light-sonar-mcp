@@ -56,11 +56,12 @@ type ContextInput struct {
 }
 
 type FindingsInput struct {
-	Workspace string              `json:"workspace"`
-	Scope     string              `json:"scope"`
-	Kinds     []model.FindingKind `json:"kinds"`
-	Risk      string              `json:"risk"`
-	Limit     int                 `json:"limit"`
+	Workspace  string                             `json:"workspace"`
+	Scope      string                             `json:"scope"`
+	Kinds      []model.FindingKind                `json:"kinds"`
+	Risk       string                             `json:"risk"`
+	RiskByKind map[model.FindingKind]model.RiskFilter `json:"riskByKind"`
+	Limit      int                                `json:"limit"`
 }
 
 type FindingInput struct {
@@ -245,7 +246,7 @@ func (s *Server) callTool(ctx context.Context, base response, raw json.RawMessag
 		if in.Limit == 0 {
 			in.Limit = 50
 		}
-		out, err = s.svc.Findings(ctx, in.Workspace, scope, in.Kinds, risk, in.Limit)
+		out, err = s.svc.Findings(ctx, in.Workspace, scope, in.Kinds, risk, in.RiskByKind, in.Limit)
 	case "sonar_finding":
 		var in FindingInput
 		if decodeArgs(p.Arguments, &in) != nil || strings.TrimSpace(in.Key) == "" {
@@ -381,7 +382,19 @@ func toolDefinitions() []any {
 						"type": "array", "default": []string{"BUG", "VULNERABILITY", "HOTSPOT"},
 						"items": map[string]any{"type": "string", "enum": []string{"BUG", "VULNERABILITY", "HOTSPOT"}},
 					},
-					"risk":  map[string]any{"type": "string", "enum": []string{"high", "all"}, "description": "Optional override. Omit for per-kind defaults: BUG high only; VULNERABILITY and HOTSPOT all."},
+					"risk": map[string]any{
+						"type": "string", "enum": []string{"high", "all"},
+						"description": "Optional global override for all requested kinds. Omit to use per-kind defaults.",
+					},
+					"riskByKind": map[string]any{
+						"type": "object", "additionalProperties": false,
+						"description": "Optional per-kind override derived from the user's request. Takes precedence over risk and defaults.",
+						"properties": map[string]any{
+							"BUG":           map[string]any{"type": "string", "enum": []string{"high", "all"}},
+							"VULNERABILITY": map[string]any{"type": "string", "enum": []string{"high", "all"}},
+							"HOTSPOT":       map[string]any{"type": "string", "enum": []string{"high", "all"}},
+						},
+					},
 					"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
 				},
 			},
