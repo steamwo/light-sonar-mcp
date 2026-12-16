@@ -31,8 +31,9 @@ const (
 type RiskFilter string
 
 const (
-	RiskFilterHigh RiskFilter = "high"
-	RiskFilterAll  RiskFilter = "all"
+	RiskFilterDefault RiskFilter = "default"
+	RiskFilterHigh    RiskFilter = "high"
+	RiskFilterAll     RiskFilter = "all"
 )
 
 type ProjectContext struct {
