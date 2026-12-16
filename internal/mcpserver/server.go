@@ -371,7 +371,7 @@ func toolDefinitions() []any {
 		},
 		map[string]any{
 			"name":        "sonar_findings",
-			"description": "List actionable findings for the current project. Follow explicit user requirements first. Defaults only when unspecified: BUG=HIGH/BLOCKER, VULNERABILITY=all severities, HOTSPOT=all probabilities. Use risk for one global override, or riskByKind for mixed requirements such as all BUG plus high VULNERABILITY."
+			"description": "List actionable findings for the current project. Follow explicit user requirements first. Defaults only when unspecified: BUG=HIGH/BLOCKER, VULNERABILITY=all severities, HOTSPOT=all probabilities. Use risk for one global override, or riskByKind for mixed requirements such as all BUG plus high VULNERABILITY.",
 			"annotations": readOnly,
 			"inputSchema": map[string]any{
 				"type": "object", "additionalProperties": false,
@@ -388,7 +388,7 @@ func toolDefinitions() []any {
 					},
 					"riskByKind": map[string]any{
 						"type": "object", "additionalProperties": false,
-						"description": "Optional per-kind override derived from the user's request. Takes precedence over risk and defaults. Example: {\"BUG\":\"all\",\"VULNERABILITY\":\"high\"}."
+						"description": "Optional per-kind override derived from the user's request. Takes precedence over risk and defaults. Example: {\"BUG\":\"all\",\"VULNERABILITY\":\"high\"}.",
 						"properties": map[string]any{
 							"BUG":           map[string]any{"type": "string", "enum": []string{"high", "all"}},
 							"VULNERABILITY": map[string]any{"type": "string", "enum": []string{"high", "all"}},
