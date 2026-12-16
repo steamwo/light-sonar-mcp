@@ -15,7 +15,7 @@ import (
 	"github.com/steamwo/light-sonar-mcp/internal/service"
 )
 
-const Version = "0.2.0"
+const Version = "0.0.1"
 
 var supportedProtocolVersions = []string{
 	"2026-07-28",
