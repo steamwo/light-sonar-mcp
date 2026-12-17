@@ -62,23 +62,23 @@ jobs:
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
-          name: light-sonar-mcp-v0.0.1
+          name: light-sonar-mcp-v0.0.2
           path: dist/
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish v0.0.1
+      - name: Publish v0.0.2
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view v0.0.1 >/dev/null 2>&1; then
-            echo "v0.0.1 already exists; skipping release creation"
+          if gh release view v0.0.2 >/dev/null 2>&1; then
+            echo "v0.0.2 already exists; skipping release creation"
             exit 0
           fi
-          gh release create v0.0.1 dist/* \
+          gh release create v0.0.2 dist/* \
             --target "${GITHUB_SHA}" \
-            --title "v0.0.1" \
-            --notes "light-sonar-mcp 首个版本：支持 SonarQube 10.7+，提供项目/分支识别、Finding 查询、单项详情和受控状态更新。"
+            --title "v0.0.2" \
+            --notes "light-sonar-mcp v0.0.2：新增按类型风险策略（BUG 默认 HIGH/BLOCKER、VULNERABILITY 全等级、HOTSPOT 全概率），支持 risk=high|all 全局覆盖及 riskByKind 独立覆盖；修复多 Impact Finding 的类型过滤、聚合和分页提示。支持 SonarQube 10.7+，提供项目/分支识别、Finding 查询、单项详情和受控状态更新。"
