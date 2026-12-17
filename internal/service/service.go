@@ -108,6 +108,7 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 
 	sonar.SortFindings(all)
 	if len(all) > limit {
+		moreAvailable = true
 		all = all[:limit]
 	}
 	byKind := map[model.FindingKind]int{
