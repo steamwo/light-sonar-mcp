@@ -92,3 +92,44 @@ func TestEffectiveRiskPerKindOverridesConversationPolicy(t *testing.T) {
 		t.Fatalf("HOTSPOT should fall back to global override, got %q", got)
 	}
 }
+
+func TestMergeFindingCombinesPerKindMatchesAndKeepsHighestRisk(t *testing.T) {
+	existing := model.Finding{
+		Key: "issue-multi", Kinds: []model.FindingKind{model.KindBug},
+		Risk: model.RiskLow, RiskSource: "impactSeverity",
+	}
+	incoming := model.Finding{
+		Key: "issue-multi", Kinds: []model.FindingKind{model.KindVulnerability},
+		Risk: model.RiskHigh, RiskSource: "impactSeverity",
+	}
+
+	mergeFinding(&existing, incoming)
+
+	if len(existing.Kinds) != 2 || existing.Kinds[0] != model.KindBug || existing.Kinds[1] != model.KindVulnerability {
+		t.Fatalf("merged kinds = %v, want BUG and VULNERABILITY", existing.Kinds)
+	}
+	if existing.Risk != model.RiskHigh {
+		t.Fatalf("merged risk = %q, want HIGH", existing.Risk)
+	}
+}
+
+func TestMergeFindingDoesNotDuplicateKindsOrDowngradeRisk(t *testing.T) {
+	existing := model.Finding{
+		Key: "issue-multi", Kinds: []model.FindingKind{model.KindBug},
+		Risk: model.RiskBlocker, RiskSource: "impactSeverity",
+	}
+	incoming := model.Finding{
+		Key: "issue-multi", Kinds: []model.FindingKind{model.KindBug, model.KindVulnerability},
+		Risk: model.RiskLow, RiskSource: "impactSeverity",
+	}
+
+	mergeFinding(&existing, incoming)
+
+	if len(existing.Kinds) != 2 || existing.Kinds[0] != model.KindBug || existing.Kinds[1] != model.KindVulnerability {
+		t.Fatalf("merged kinds = %v, want unique BUG and VULNERABILITY", existing.Kinds)
+	}
+	if existing.Risk != model.RiskBlocker {
+		t.Fatalf("merged risk = %q, want BLOCKER", existing.Risk)
+	}
+}
+

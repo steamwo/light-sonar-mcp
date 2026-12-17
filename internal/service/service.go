@@ -47,7 +47,7 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 
 	all := make([]model.Finding, 0, limit*2)
 	matched := 0
-	seen := map[string]bool{}
+	seen := map[string]int{}
 
 	for _, kind := range []model.FindingKind{model.KindBug, model.KindVulnerability} {
 		if !containsKind(kinds, kind) {
@@ -65,10 +65,14 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 		}
 		matched += res.Matched
 		for _, finding := range res.Findings {
-			if seen[finding.Key] {
+			// Each query applies one kind's policy. Keep only that kind so a
+			// different impact cannot bypass its own risk threshold.
+			finding.Kinds = []model.FindingKind{kind}
+			if index, ok := seen[finding.Key]; ok {
+				mergeFinding(&all[index], finding)
 				continue
 			}
-			seen[finding.Key] = true
+			seen[finding.Key] = len(all)
 			all = append(all, finding)
 		}
 	}
@@ -86,10 +90,11 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 		}
 		matched += res.Matched
 		for _, finding := range res.Findings {
-			if seen[finding.Key] {
+			if index, ok := seen[finding.Key]; ok {
+				mergeFinding(&all[index], finding)
 				continue
 			}
-			seen[finding.Key] = true
+			seen[finding.Key] = len(all)
 			all = append(all, finding)
 		}
 	}
@@ -258,6 +263,35 @@ func (s *Service) UpdateFindingStatus(ctx context.Context, workspace, key string
 		result.Resolution = updated.Finding.Resolution
 	}
 	return result, nil
+}
+
+func mergeFinding(existing *model.Finding, incoming model.Finding) {
+	for _, kind := range incoming.Kinds {
+		if !containsKind(existing.Kinds, kind) {
+			existing.Kinds = append(existing.Kinds, kind)
+		}
+	}
+	if riskSeverityRank(incoming.Risk) > riskSeverityRank(existing.Risk) {
+		existing.Risk = incoming.Risk
+		existing.RiskSource = incoming.RiskSource
+	}
+}
+
+func riskSeverityRank(risk model.Risk) int {
+	switch risk {
+	case model.RiskBlocker:
+		return 5
+	case model.RiskHigh:
+		return 4
+	case model.RiskMedium:
+		return 3
+	case model.RiskLow:
+		return 2
+	case model.RiskInfo:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func firstIssueKind(f model.Finding) model.FindingKind {

@@ -115,14 +115,29 @@ func (c *Client) SearchIssues(ctx context.Context, opt IssueSearchOptions) (Sear
 	findings := make([]model.Finding, 0, min(opt.Limit, len(resp.Issues)))
 	for _, issue := range resp.Issues {
 		f := normalizeIssue(issue, paths)
-		requestedRisk, ok := requestedIssueRisk(f, opt.Kinds)
-		if !ok {
+		requestedRisks := requestedIssueRisks(f, opt.Kinds)
+		acceptedKinds := make([]model.FindingKind, 0, len(requestedRisks))
+		bestRisk := model.Risk("")
+		for _, kind := range opt.Kinds {
+			kindRisk, ok := requestedRisks[kind]
+			if !ok {
+				continue
+			}
+			if opt.Risk == model.RiskFilterHigh && kindRisk != model.RiskHigh && kindRisk != model.RiskBlocker {
+				continue
+			}
+			if !containsKind(acceptedKinds, kind) {
+				acceptedKinds = append(acceptedKinds, kind)
+			}
+			if riskRank(kindRisk) > riskRank(bestRisk) {
+				bestRisk = kindRisk
+			}
+		}
+		if len(acceptedKinds) == 0 {
 			continue
 		}
-		f.Risk = requestedRisk
-		if opt.Risk == model.RiskFilterHigh && requestedRisk != model.RiskHigh && requestedRisk != model.RiskBlocker {
-			continue
-		}
+		f.Kinds = acceptedKinds
+		f.Risk = bestRisk
 		findings = append(findings, f)
 		if len(findings) == opt.Limit {
 			break
@@ -548,31 +563,34 @@ type hotspotShowResponse struct {
 	Flows        []rawFlow    `json:"flows"`
 }
 
-func requestedIssueRisk(f model.Finding, requested []model.FindingKind) (model.Risk, bool) {
-	best := model.Risk("")
-	matched := false
+func requestedIssueRisks(f model.Finding, requested []model.FindingKind) map[model.FindingKind]model.Risk {
+	risks := make(map[model.FindingKind]model.Risk, len(requested))
 	for _, impact := range f.Impacts {
-		quality := strings.ToUpper(impact.Quality)
-		wanted := (quality == "RELIABILITY" && containsKind(requested, model.KindBug)) ||
-			(quality == "SECURITY" && containsKind(requested, model.KindVulnerability))
-		if !wanted {
+		var kind model.FindingKind
+		switch strings.ToUpper(strings.TrimSpace(impact.Quality)) {
+		case "RELIABILITY":
+			kind = model.KindBug
+		case "SECURITY":
+			kind = model.KindVulnerability
+		default:
 			continue
 		}
-		matched = true
-		if riskRank(impact.Severity) > riskRank(best) {
-			best = impact.Severity
+		if !containsKind(requested, kind) {
+			continue
+		}
+		if current, ok := risks[kind]; !ok || riskRank(impact.Severity) > riskRank(current) {
+			risks[kind] = impact.Severity
 		}
 	}
-	if matched {
-		return best, true
-	}
-	// Legacy fallback for unusual 10.7 responses that omit impacts.
-	for _, k := range f.Kinds {
-		if containsKind(requested, k) {
-			return f.Risk, true
+	if len(risks) == 0 {
+		// Legacy fallback for unusual 10.7 responses that omit impacts.
+		for _, kind := range f.Kinds {
+			if containsKind(requested, kind) {
+				risks[kind] = f.Risk
+			}
 		}
 	}
-	return "", false
+	return risks
 }
 
 func normalizeIssue(issue rawIssue, paths map[string]string) model.Finding {
