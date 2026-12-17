@@ -47,6 +47,7 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 
 	all := make([]model.Finding, 0, limit*2)
 	matched := 0
+	moreAvailable := false
 	seen := map[string]int{}
 
 	for _, kind := range []model.FindingKind{model.KindBug, model.KindVulnerability} {
@@ -64,6 +65,9 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 			return model.FindingsResult{}, mapSonarError(err, false)
 		}
 		matched += res.Matched
+		if res.Matched > limit {
+			moreAvailable = true
+		}
 		for _, finding := range res.Findings {
 			// Each query applies one kind's policy. Keep only that kind so a
 			// different impact cannot bypass its own risk threshold.
@@ -89,6 +93,9 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 			return model.FindingsResult{}, mapSonarError(err, false)
 		}
 		matched += res.Matched
+		if res.Matched > limit {
+			moreAvailable = true
+		}
 		for _, finding := range res.Findings {
 			if index, ok := seen[finding.Key]; ok {
 				mergeFinding(&all[index], finding)
@@ -120,7 +127,7 @@ func (s *Service) Findings(ctx context.Context, workspace string, scope model.Sc
 			Fallback: r.Ctx.Scope.Fallback,
 		},
 		Summary: model.FindingsSummary{
-			Matched: matched, Returned: len(all), MoreAvailable: matched > len(all), ByKind: byKind,
+			Matched: matched, Returned: len(all), MoreAvailable: moreAvailable, ByKind: byKind,
 		},
 		Findings: all,
 	}, nil
