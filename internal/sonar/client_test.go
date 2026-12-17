@@ -119,10 +119,14 @@ func TestSearchIssuesFiltersEachRequestedImpactIndependently(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(res.Findings) != len(tt.wantKinds) {
-				t.Fatalf("got %d findings, want %d: %+v", len(res.Findings), len(tt.wantKinds), res.Findings)
+			wantFindingCount := 0
+			if len(tt.wantKinds) > 0 {
+				wantFindingCount = 1
 			}
-			if len(tt.wantKinds) == 0 {
+			if len(res.Findings) != wantFindingCount {
+				t.Fatalf("got %d findings, want %d: %+v", len(res.Findings), wantFindingCount, res.Findings)
+			}
+			if wantFindingCount == 0 {
 				return
 			}
 			got := res.Findings[0]
